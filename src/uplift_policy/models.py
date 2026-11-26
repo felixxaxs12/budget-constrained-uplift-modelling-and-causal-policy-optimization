@@ -238,6 +238,8 @@ def fit_model_bundle(
     config: Mapping[str, Any],
     development_df: pd.DataFrame,
     output_dir: str | Path,
+    *,
+    preparation_id: str | None = None,
 ) -> dict[str, Any]:
     """Fit all pre-specified models and save their metadata."""
 
@@ -379,6 +381,7 @@ def fit_model_bundle(
         model_files[name] = model_path.name
 
     manifest: dict[str, Any] = {
+        "preparation_id": preparation_id,
         "features": {"all": feature_names, "categorical": categorical},
         "propensity": float(config["propensity"]),
         "seeds": {"model": seed, "fold": int(config["dr_learner"]["fold_seed"])},

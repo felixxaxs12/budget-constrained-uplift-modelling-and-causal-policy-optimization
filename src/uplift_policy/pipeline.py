@@ -16,6 +16,7 @@ from .data import (
     apply_category_maps,
     load_config,
     load_splits,
+    preparation_config,
     prepare_data,
 )
 from .evaluation import aipw_scores, binary_ate, paired_row_bootstrap, qini_curve
@@ -46,12 +47,26 @@ def _category_maps(path: Path) -> dict[str, list[float]]:
 
 
 def _prepared_manifest(config: Mapping[str, Any]) -> dict[str, Any]:
-    """Read the summary written by the data-preparation command."""
-    _, processed, _, _ = _paths(config)
+    """Check that prepared rows and category codes match the current run."""
+    _, processed, model_dir, _ = _paths(config)
     manifest_path = processed / "_prepare_manifest.json"
     if not manifest_path.is_file():
         raise FileNotFoundError("Run the prepare command before training or evaluation")
-    return json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not manifest.get("preparation_id") or "configuration" not in manifest:
+        raise ValueError(
+            "Prepared data lacks provenance metadata. Use new processed_data and "
+            "model_dir paths, then rerun prepare and train."
+        )
+    if manifest["configuration"] != preparation_config(config):
+        raise ValueError(
+            "Prepared data does not match the configured source, seed, split, or "
+            "DuckDB version. Use new processed_data and model_dir paths, then "
+            "rerun prepare and train."
+        )
+    if manifest.get("category_levels") != _category_maps(model_dir / "category_map.json"):
+        raise ValueError("Category map differs from the prepared training data")
+    return manifest
 
 
 def _save_figure(figure: Any, stem: Path) -> Path:
@@ -202,7 +217,7 @@ def run_prepare(config: Mapping[str, Any]) -> dict[str, Any]:
 
 def run_train(config: Mapping[str, Any]) -> dict[str, Any]:
     """Fit the policy and nuisance models using development rows only."""
-    _prepared_manifest(config)
+    prepared = _prepared_manifest(config)
     _, _, model_dir, results = _paths(config)
     feature_names = [
         *config["features"]["continuous"],
@@ -223,7 +238,9 @@ def run_train(config: Mapping[str, Any]) -> dict[str, Any]:
         _category_maps(model_dir / "category_map.json"),
         config["features"]["categorical"],
     )
-    manifest = model_io.fit_model_bundle(config, development, model_dir)
+    manifest = model_io.fit_model_bundle(
+        config, development, model_dir, preparation_id=prepared["preparation_id"]
+    )
     public_metadata = results / "model_metadata.json"
     public_metadata.parent.mkdir(parents=True, exist_ok=True)
     public_metadata.write_bytes((model_dir / "model_metadata.json").read_bytes())
@@ -231,10 +248,13 @@ def run_train(config: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _load_models(config: Mapping[str, Any]) -> model_io.ModelBundle:
-    """Load fitted models and check that their feature contract matches the config."""
+    """Load models fitted to this prepared dataset and its feature contract."""
+    prepared = _prepared_manifest(config)
     _, _, model_dir, _ = _paths(config)
     bundle = model_io.load_model_bundle(model_dir)
     manifest = bundle.manifest
+    if manifest.get("preparation_id") != prepared["preparation_id"]:
+        raise ValueError("Models do not match the prepared data; rerun train")
     expected_features = [
         *config["features"]["continuous"],
         *config["features"]["categorical"],
@@ -492,7 +512,6 @@ def _plot_qini(curves: pd.DataFrame, output: Path) -> Path:
 
 def run_evaluate(config: Mapping[str, Any]) -> dict[str, Any]:
     """Evaluate fitted policies on the held-out test split."""
-    _prepared_manifest(config)
     bundle = _load_models(config)
     _, _, model_dir, results = _paths(config)
     feature_names = list(bundle.manifest["features"]["all"])

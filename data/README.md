@@ -5,7 +5,7 @@ This project uses the corrected `CRITEO-UPLIFTv2.1` dataset released by Criteo A
 ## File used
 
 - Dataset page: <https://ailab.criteo.com/criteo-uplift-prediction-dataset/>
-- Download URL: <https://go.criteo.net/criteo-research-uplift-v2.1.csv.gz>
+- Download URL (Criteo's official Hugging Face repository): <https://huggingface.co/datasets/criteo/criteo-uplift/resolve/main/criteo-research-uplift-v2.1.csv.gz>
 - File name: `criteo-uplift-v2.1.csv.gz`
 - File size: 311,422,618 bytes
 - Rows: 13,979,592

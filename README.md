@@ -36,7 +36,7 @@ These are offline estimates for the released benchmark. They are not realized ca
 
 ## Reproduce the analysis
 
-Python 3.11 through 3.13 is supported. LightGBM needs an OpenMP runtime; on macOS, `brew install libomp` provides it.
+Use Python 3.12 or 3.13. LightGBM needs an OpenMP runtime; on macOS, `brew install libomp` provides it.
 
 ```bash
 python3 -m venv .venv
@@ -50,6 +50,8 @@ pytest -q
 ```
 
 The raw download, prepared data, and fitted models stay outside Git because of their size. The repository contains the aggregate tables and figures used in the paper.
+
+Prepared data and models are tied to the source path, split seed, split definition, and category mapping. To change the split or rebuild artifacts created by older code, choose new `processed_data` and `model_dir` paths in the configuration, then run `prepare` and `train` again.
 
 ## Dashboard
 

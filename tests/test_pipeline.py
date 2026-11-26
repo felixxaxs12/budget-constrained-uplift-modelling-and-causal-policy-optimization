@@ -53,16 +53,19 @@ def _config(tmp_path: Path) -> dict:
 
 def _write_preparation_fixture(config: dict) -> None:
     raw, processed, model_dir, _ = pipeline._paths(config)
-    raw.write_bytes(b"source-fixture")
     processed.mkdir()
     model_dir.mkdir()
+    category_levels = {name: [0.0] for name in CATEGORICAL}
     (model_dir / "category_map.json").write_text(
-        json.dumps({"features": {name: [0.0] for name in CATEGORICAL}})
+        json.dumps({"features": category_levels})
     )
     manifest = {
+        "preparation_id": "2026-11-26T12:00:00+00:00",
+        "configuration": pipeline.preparation_config(config),
         "source": str(raw),
         "processed": str(processed),
         "rows": {"train": 12, "validation": 4, "test": 4},
+        "category_levels": category_levels,
     }
     (processed / "_prepare_manifest.json").write_text(json.dumps(manifest))
 
@@ -80,7 +83,11 @@ def test_train_saves_readable_model_metadata(
 
     metadata = {"models": {"conversion_m0": "conversion_m0.txt"}}
 
-    def fake_fit(_config: dict, _frame: object, model_dir: Path) -> dict:
+    def fake_fit(
+        _config: dict, _frame: object, model_dir: Path, *, preparation_id: str
+    ) -> dict:
+        assert preparation_id == "2026-11-26T12:00:00+00:00"
+        metadata["preparation_id"] = preparation_id
         (model_dir / "model_metadata.json").write_text(json.dumps(metadata))
         return metadata
 
@@ -88,6 +95,91 @@ def test_train_saves_readable_model_metadata(
     assert pipeline.run_train(config) == metadata
     saved = Path(config["paths"]["results_dir"]) / "model_metadata.json"
     assert json.loads(saved.read_text()) == metadata
+
+
+@pytest.mark.parametrize("changed_setting", ["seed", "split", "source"])
+def test_prepare_rejects_stale_data(tmp_path: Path, changed_setting: str) -> None:
+    config = _config(tmp_path)
+    _write_preparation_fixture(config)
+    if changed_setting == "seed":
+        config["seed"] += 1
+    elif changed_setting == "split":
+        config["split"]["validation_buckets"], config["split"]["test_buckets"] = (
+            config["split"]["test_buckets"], config["split"]["validation_buckets"]
+        )
+    else:
+        config["paths"]["raw_data"] = str(tmp_path / "other-source.csv.gz")
+
+    with pytest.raises(ValueError, match="Prepared data does not match"):
+        pipeline.run_prepare(config)
+
+
+def test_prepared_data_allows_evaluation_and_resource_changes(tmp_path: Path) -> None:
+    config = _config(tmp_path)
+    _write_preparation_fixture(config)
+    config["capacities"] = [0.1, 0.2]
+    config["bootstrap"]["seed"] += 1
+    config["duckdb"]["threads"] = 2
+    config["duckdb"]["row_group_size"] = 2000
+
+    assert pipeline._prepared_manifest(config)["rows"]["train"] == 12
+
+
+def test_legacy_prepared_data_requires_repreparation(tmp_path: Path) -> None:
+    config = _config(tmp_path)
+    _write_preparation_fixture(config)
+    manifest_path = Path(config["paths"]["processed_data"]) / "_prepare_manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    del manifest["preparation_id"]
+    manifest_path.write_text(json.dumps(manifest))
+
+    with pytest.raises(ValueError, match="lacks provenance metadata"):
+        pipeline._prepared_manifest(config)
+
+
+def test_changed_category_map_is_rejected_before_training(tmp_path: Path) -> None:
+    config = _config(tmp_path)
+    _write_preparation_fixture(config)
+    category_path = Path(config["paths"]["model_dir"]) / "category_map.json"
+    category_map = json.loads(category_path.read_text())
+    category_map["features"]["f1"] = [1.0]
+    category_path.write_text(json.dumps(category_map))
+
+    with pytest.raises(ValueError, match="Category map differs"):
+        pipeline.run_train(config)
+
+
+@pytest.mark.parametrize("model_preparation", ["another-preparation", None])
+def test_models_reject_different_or_unrecorded_preparation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model_preparation: str | None
+) -> None:
+    config = _config(tmp_path)
+    _write_preparation_fixture(config)
+    bundle = pipeline.model_io.ModelBundle(
+        models={}, manifest={"preparation_id": model_preparation}
+    )
+    monkeypatch.setattr(pipeline.model_io, "load_model_bundle", lambda _: bundle)
+
+    with pytest.raises(ValueError, match="Models do not match the prepared data"):
+        pipeline._load_models(config)
+
+
+def test_models_accept_matching_preparation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    _write_preparation_fixture(config)
+    bundle = pipeline.model_io.ModelBundle(
+        models={},
+        manifest={
+            "preparation_id": "2026-11-26T12:00:00+00:00",
+            "features": {"all": [*CONTINUOUS, *CATEGORICAL], "categorical": CATEGORICAL},
+            "propensity": 0.85,
+        },
+    )
+    monkeypatch.setattr(pipeline.model_io, "load_model_bundle", lambda _: bundle)
+
+    assert pipeline._load_models(config) is bundle
 
 
 class _FixtureBundle:

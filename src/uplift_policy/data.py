@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from datetime import datetime, timezone
 import gzip
 import json
 from pathlib import Path
@@ -163,6 +164,16 @@ def _partition_query(config: Mapping[str, Any]) -> str:
     """
 
 
+def preparation_config(config: Mapping[str, Any]) -> dict[str, Any]:
+    """Settings that determine source rows and their train/validation/test split."""
+    return {
+        "source": str(Path(config["paths"]["raw_data"]).resolve()),
+        "seed": int(config["seed"]),
+        "split": dict(config["split"]),
+        "duckdb_version": duckdb.__version__,
+    }
+
+
 def prepare_data(config: Mapping[str, Any]) -> dict[str, Any]:
     """Validate, split, and write the official data as Hive-partitioned Parquet."""
     validation = validate_source(config)
@@ -207,6 +218,8 @@ def prepare_data(config: Mapping[str, Any]) -> dict[str, Any]:
         raise RuntimeError("Partition row counts do not match the validated source")
 
     manifest = {
+        "preparation_id": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
+        "configuration": preparation_config(config),
         "source": str(raw_path),
         "processed": str(processed_path),
         "format": "hive-partitioned parquet",
@@ -216,6 +229,7 @@ def prepare_data(config: Mapping[str, Any]) -> dict[str, Any]:
         "seed": int(config["seed"]),
         "rows": {name: int(counts[name]) for name in SPLITS},
         "category_map": str(category_path),
+        "category_levels": mappings,
         "category_cardinality": {name: len(levels) for name, levels in mappings.items()},
         "source_validation": validation,
     }

@@ -107,7 +107,9 @@ def test_fit_save_load_and_predict_bundle(
     config, frame = official_development_fixture
     output_dir = tmp_path / "models"
 
-    manifest = fit_model_bundle(config, frame, output_dir)
+    manifest = fit_model_bundle(
+        config, frame, output_dir, preparation_id="official-development-test-subset"
+    )
 
     assert set(manifest["models"]) == {
         "conversion_m0",
@@ -122,6 +124,7 @@ def test_fit_save_load_and_predict_bundle(
     assert set(manifest["validation_losses"]) == set(manifest["models"])
 
     loaded = load_model_bundle(output_dir)
+    assert loaded.manifest["preparation_id"] == "official-development-test-subset"
     prediction_frame = frame.iloc[:25]
     scores = loaded.predict_policy_scores(prediction_frame)
     assert list(scores) == ["response", "t_learner", "dr_learner"]
