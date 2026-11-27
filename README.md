@@ -4,6 +4,8 @@ This project asks a practical targeting question: if an advertiser can treat onl
 
 I used 13,979,592 records from the corrected CRITEO-UPLIFTv2.1 randomized advertising dataset and evaluated four allocation rules on a held-out test set of 2,797,091 records. The analysis constrains the fraction of users treated; it does not optimize a monetary budget.
 
+The study builds on the Criteo comparison in [Fernández-Loría and Provost (2022), Appendix D](https://jmlr.org/papers/volume23/19-480/19-480.pdf). It repeats the response-versus-effect comparison with boosted trees and adds a doubly robust learner, exact-capacity allocations, and paired policy-value intervals.
+
 [Paper](paper/main.pdf) | [Results](results/) | [Analysis code](src/uplift_policy/) | [Dashboard](#dashboard)
 
 ## Main result
@@ -52,6 +54,16 @@ pytest -q
 The raw download, prepared data, and fitted models stay outside Git because of their size. The repository contains the aggregate tables and figures used in the paper.
 
 Prepared data and models are tied to the source path, split seed, split definition, and category mapping. To change the split or rebuild artifacts created by older code, choose new `processed_data` and `model_dir` paths in the configuration, then run `prepare` and `train` again.
+
+### Check the DR model-selection criterion
+
+After the main analysis, run:
+
+```bash
+python scripts/check_dr_selection.py --config configs/analysis.yaml
+```
+
+This check compares two ways to choose DR boosting rounds: validation pseudo-outcome mean squared error and validation policy value at 10% capacity. Both use the same grid of 5, 10, 25, 50, 100, and 200 rounds. The selected models are refitted on development data and compared on the same held-out test set using paired bootstrap intervals. This is an exploratory follow-up: the test set had already been used for the main analysis. The script saves its validation scores and test estimates separately from the main results.
 
 ## Dashboard
 
