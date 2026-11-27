@@ -43,6 +43,7 @@
     "response": "conversion_m1",
     "t_learner": "conversion_m1 - conversion_m0"
   },
+  "preparation_id": "2026-11-26T23:56:17.233385+00:00",
   "propensity": 0.85,
   "seeds": {
     "fold": 20260804,

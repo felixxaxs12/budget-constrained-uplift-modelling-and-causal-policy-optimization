@@ -1,0 +1,32 @@
+{
+  "analysis_status": "exploratory_follow_up_on_previously_reported_test_set",
+  "round_grid": [
+    5,
+    10,
+    25,
+    50,
+    100,
+    200
+  ],
+  "capacity": 0.1,
+  "selected_rounds": {
+    "dr_mse": 10,
+    "dr_policy_value": 100
+  },
+  "nuisance_rounds": {
+    "conversion_m0": 59,
+    "conversion_m1": 95
+  },
+  "rows": {
+    "train": 8386222,
+    "validation": 2796279,
+    "development": 11182501,
+    "test": 2797091
+  },
+  "seed": 20260803,
+  "fold_seed": 20260804,
+  "bootstrap_seed": 20260805,
+  "bootstrap_replicates": 1000,
+  "interval_scope": "pointwise_paired_row_bootstrap_conditional_on_fitted_models",
+  "elapsed_seconds": 320.9
+}

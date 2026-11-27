@@ -22,13 +22,13 @@
 \title{Capacity-Constrained Uplift Modelling on CRITEO-UPLIFTv2:\\
 Held-Out Policy Evaluation}
 \author{Yi Zhao}
-\date{August 2026}
+\date{November 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Targeting systems often rank users by their predicted outcome under treatment, although the decision objective is the incremental effect of treatment. Whether a conditional treatment effect score improves a capacity-constrained allocation is an empirical question. This study compares expected uniform random allocation, treated-response ranking, a T-learner, and a three-fold cross-fitted doubly robust learner on the corrected CRITEO-UPLIFTv2 benchmark. The analysis uses 13,979,592 records from randomized advertising experiments, a fixed 60/20/20 split, and conversion as the primary outcome. Models and score definitions were fitted before the evaluation routine loaded test outcomes or joined them to predictions. Policies were evaluated at capacities of 5\%, 10\%, 20\%, 50\%, and 100\% with held-out augmented inverse-probability-weighted value estimates. Pointwise uncertainty comes from 1,000 paired row-bootstrap replicates conditional on the fitted models. The complete-source conversion average treatment effect was 0.1152 percentage points (95\% confidence interval 0.1085 to 0.1219). At 10\% capacity, treated-response ranking exceeded expected random allocation by 77.3 incremental conversions per 100,000 test users (pointwise 95\% interval 65.1 to 90.0). Its estimated value also exceeded the T-learner by 9.0 (1.8 to 15.3) and the doubly robust learner by 29.7 (21.8 to 37.5) per 100,000. Treated-response ranking had the highest estimated conversion value at every constrained capacity; all policies were identical at 100\% by construction. These results are an offline benchmark comparison, not evidence of realized campaign impact or monetary return.
+When advertising capacity is limited, does ranking users by estimated treatment effect improve on ranking them by predicted response? This study compares expected uniform random allocation, treated-response ranking, a T-learner, and a three-fold cross-fitted doubly robust learner on 13,979,592 records from the corrected CRITEO-UPLIFTv2 benchmark. A fixed 60/20/20 split separates training, validation, and test data. Held-out augmented inverse-probability-weighted estimates measure incremental conversions at treatment capacities of 5\%, 10\%, 20\%, 50\%, and 100\%. Pointwise 95\% intervals use 1,000 paired row-bootstrap replicates conditional on the fitted models. At 10\% capacity, treated-response ranking exceeded expected random allocation by 77.3 incremental conversions per 100,000 test users (65.1 to 90.0), the T-learner by 9.0 (1.8 to 15.3), and the doubly robust learner by 29.7 (21.8 to 37.5). It had the highest estimated value among the original rules at each constrained capacity. An exploratory check selected DR boosting rounds by validation policy value instead of regression error, raising its test estimate from 57.4 to 63.7 per 100,000 at 10\% capacity, still below treated-response. The analysis replicates an earlier Criteo finding and adds capacity-specific doubly robust evaluation and a check of the model-selection criterion.
 \end{abstract}
 
 \noindent\textbf{Keywords:} uplift modelling; heterogeneous treatment effects; policy evaluation; capacity constraints; doubly robust learning; randomized experiments
@@ -37,13 +37,11 @@ Targeting systems often rank users by their predicted outcome under treatment, a
 
 A conversion model answers which users are likely to convert after receiving an advertisement. A targeting policy needs a different quantity: which users are more likely to convert because they receive it. The two rankings can disagree because a user with high baseline demand may have a high treated outcome probability but little incremental response. Uplift modelling and heterogeneous treatment effect estimation address this distinction by estimating differences between potential outcomes \citep{kunzel2019metalearners,diemert2021benchmark}.
 
-The distinction matters when only a fraction of eligible users can be treated. A score is useful in that setting only if the induced allocation has high incremental value at the relevant capacity. Predictive loss, conditional effect error, and ranking diagnostics describe parts of this problem, but none by itself supplies a held-out estimate of the resulting policy value. Policy learning work instead treats allocation as a statistical decision problem and evaluates a policy by the outcomes it would change \citep{kitagawa2018treatment,athey2021policy}. Doubly robust estimators combine outcome regression with inverse probability weighting and are widely used for offline policy evaluation \citep{dudik2011dr}.
+Under limited capacity, the relevant question is how much incremental value a ranking produces among the users selected for treatment. This connects uplift modelling to policy learning, where allocation is evaluated as a statistical decision \citep{kitagawa2018treatment,athey2021policy}. An estimated treatment effect need not provide the best ranking in finite samples. In Appendix~D, \citet{fernandezloria2022causal} found that outcome-based targeting outperformed a treatment-effect ranking on the corrected Criteo data.
 
-This paper studies a concrete question on the corrected CRITEO-UPLIFTv2 dataset: under fixed treatment capacity, do treatment effect rankings yield higher held-out estimated incremental conversions than a treated-response ranking? Four pre-specified rules are compared: expected exact-size random allocation, ranking by predicted conversion under treatment, ranking by a T-learner effect estimate, and ranking by a cross-fitted doubly robust effect estimate. The primary endpoint is conversion. Visit is evaluated as a secondary outcome for the same conversion-based policies.
+This paper replicates that comparison with LightGBM response and T-learner scores, adds a cross-fitted doubly robust learner, and evaluates exact-capacity allocations using held-out augmented inverse-probability-weighted (AIPW) estimates and paired bootstrap contrasts. Expected exact-size random allocation supplies a baseline. Conversion is the primary endpoint; visit is a secondary outcome evaluated for the same conversion-based policies.
 
-The comparison fixes the data split, model selection procedure, ranking scores, capacities, tie-breaking rule, estimands, and contrasts before the evaluation routine loads test outcomes or joins them to predictions. Three quantities remain separate throughout the analysis: the complete-source difference-in-means average treatment effect, held-out augmented inverse-probability-weighted (AIPW) policy value, and a centered fixed-propensity inverse-probability-weighted (IPW) Qini diagnostic. This separation prevents a ranking metric or an in-sample effect estimate from being presented as policy performance.
-
-In this comparison, the treatment-effect scores did not rank best: treated-response ranking had the highest estimated conversion policy value at capacities from 5\% through 50\%. This result is specific to these learners, this release, and this evaluation design; it does not show that response models are generally preferable to treatment-effect models.
+The analysis separates the complete-source average treatment effect, test-set policy value, and a centered inverse-probability-weighted (IPW) Qini ranking diagnostic. Treated-response ranking had the highest estimated conversion policy value at capacities from 5\% through 50\%. The contribution is a reproducible extension of the earlier comparison, with explicit allocation rules and uncertainty estimates for their differences.
 
 \section{Related work}
 
@@ -51,21 +49,21 @@ In this comparison, the treatment-effect scores did not rank best: treated-respo
 
 Meta-learners reduce conditional average treatment effect (CATE) estimation to supervised regression problems. The T-learner fits separate response surfaces by treatment arm and subtracts their predictions \citep{kunzel2019metalearners}. This flexibility can help when the two surfaces differ, but the subtraction carries estimation error from both models. Doubly robust CATE methods regress an orthogonal pseudo-outcome on covariates, combining response surfaces and treatment probabilities \citep{kennedy2023dr}. Cross-fitting reduces the dependence between each pseudo-outcome and the nuisance estimates used to construct it \citep{chernozhukov2018dml}.
 
-The Criteo benchmark made large randomized advertising data available for uplift research \citep{diemert2018benchmark,diemert2021benchmark}. Work using uplift curves and learning-to-rank objectives has emphasized that a model may be judged by ordering quality rather than pointwise effect accuracy \citep{betlei2021uplift,devriendt2022rank}. This paper retains a centered Qini curve as a ranking diagnostic, but makes held-out policy value at specified capacities the decision-facing target.
+The Criteo benchmark made large randomized advertising data available for uplift research \citep{diemert2018benchmark,diemert2021benchmark}. Uplift curves and learning-to-rank objectives assess ordering quality rather than pointwise effect accuracy \citep{betlei2021uplift,devriendt2022rank}. Here, centered Qini curves summarize the full ranking, while held-out policy values evaluate allocations at specified capacities.
 
 \subsection{Policy choice and offline evaluation}
 
-Empirical welfare maximization frames treatment assignment as direct optimization over a policy class \citep{kitagawa2018treatment}. Related work derives policy learners and regret guarantees from semiparametric scores, including settings with budget or structural constraints \citep{athey2021policy}. Doubly robust policy evaluation combines a response model with importance weighting so that errors in one nuisance component can be offset under suitable conditions \citep{dudik2011dr}. The present experiment is simpler because assignment probability is known and constant. Its policy class is a fixed set of score rankings with exact capacity cutoffs.
+Empirical welfare maximization optimizes treatment assignment over a policy class \citep{kitagawa2018treatment}. Related work derives policy learners and regret guarantees from semiparametric scores under budget or structural constraints \citep{athey2021policy}. Doubly robust policy evaluation combines response models with importance weighting \citep{dudik2011dr}. This study evaluates a fixed set of rankings with exact capacity cutoffs, using a constant propensity of 0.85 based on the publisher-reported treatment ratio.
 
-Outcome prediction remains a meaningful comparator. \citet{fernandezloria2022causal} show that causal classification can exhibit a bias-variance tradeoff: a biased outcome score may make better treatment decisions than an estimated effect score when the latter is noisy. Their analysis gives one reason a treated-response ranking can outperform a ranking based on estimated treatment effects in finite samples, but it does not predict when this will occur.
+\citet{fernandezloria2022causal} explain how a biased outcome score can make better treatment decisions than a noisy effect estimate. Their Criteo experiment used decision trees and compared conversion effects across targeting depths. The present study changes the learners and evaluation procedure, rather than introducing the observation that response ranking can outperform effect ranking.
 
 \section{Data and study design}
 
 \subsection{Dataset and analysis population}
 
-CRITEO-UPLIFTv2 contains observations collected from several randomized advertising trials. The corrected public artifact, labeled v2.1 by the publisher, removes a treatment-ratio leakage problem reported for the earlier release \citep{diemert2021benchmark}. The file used here contains 13,979,592 rows, twelve anonymous pre-treatment features, randomized treatment assignment, conversion, visit, and exposure. The source describes four features as continuous and eight as categorical. Treatment probability is 0.85 \citep{criteoDataset,diemert2021benchmark}.
+CRITEO-UPLIFTv2 contains observations collected from several randomized advertising trials. The corrected public artifact, labeled v2.1 by the publisher, removes a treatment-ratio leakage problem reported for the earlier release \citep{diemert2021benchmark}. The file used here contains 13,979,592 rows, twelve anonymous pre-treatment features, randomized treatment assignment, conversion, visit, and exposure. The source describes four features as continuous and eight as categorical. The reported treatment ratio is 0.85 \citep{criteoDataset,diemert2021benchmark}.
 
-Treatment denotes randomized assignment. Exposure is realized after assignment, so it is excluded from all features, estimands, scores, and policies. The analysis therefore estimates intention-to-treat effects, not effects among exposed users. The release is anonymized and was sampled by its publisher for benchmark use. Results target the released-data distribution, not population-weighted advertising traffic.
+Treatment denotes randomized assignment. Exposure occurs after assignment and is excluded from the analysis, giving an intention-to-treat comparison. Criteo applied non-uniform negative-label sampling and subsampled advertiser experiments to a common treatment ratio \citep[Section~3]{diemert2021benchmark}. The target population is therefore the released benchmark, rather than population-weighted advertising traffic.
 
 Before fitting, the pipeline checked the ordered schema, row count, finite feature values, binary domains, the absence of exposure in controls, and the implication from conversion to visit. Repeated anonymous rows were retained because no documented user identifier is available.
 
@@ -73,9 +71,9 @@ Before fitting, the pipeline checked the ordered schema, row count, finite featu
 
 A zero-based source-order identifier was hashed with seed 20260803 into ten buckets. Six buckets formed the training set (8,386,222 rows), two formed validation (2,796,279), and two formed the held-out test set (2,797,091). The identifier was never used as a feature. Categorical levels were learned on training covariates and then reused without modification.
 
-Randomization diagnostics used training and validation rows only. Continuous features were summarized by pooled-standard-deviation standardized mean differences (SMDs). Each categorical feature was summarized by the largest absolute one-versus-rest SMD across its levels. A treatment classifier fitted on training covariates and scored on validation covariates supplied a joint descriptive check. Neither the 0.1 SMD reference line nor classifier area under the curve (AUC) was treated as a formal randomization test.
+Covariate-balance diagnostics used training and validation rows only. Continuous features were summarized by pooled-standard-deviation standardized mean differences (SMDs). Each categorical feature was summarized by the largest absolute one-versus-rest SMD across its levels. A treatment classifier fitted on training covariates and scored on validation covariates supplied a joint descriptive check through its area under the curve (AUC).
 
-Table~\ref{tab:test-sample} describes the held-out test assignments and outcomes. These raw rates are descriptive. Policy comparisons use the estimators defined below.
+Table~\ref{tab:test-sample} reports the held-out assignments and observed outcome rates.
 
 \begin{table}[htbp]
 \centering
@@ -99,9 +97,9 @@ It is estimated by the difference in assignment-group means,
 \widehat{\operatorname{SE}}(\widehat{\tau}_Y)
 =\sqrt{\frac{s_1^2}{n_1}+\frac{s_0^2}{n_0}},
 \]
-with a normal 95\% confidence interval. This complete-source descriptive estimand is reported separately from policy evaluation on the test split.
+with a normal 95\% confidence interval. This estimate uses the complete source file; policy evaluation uses the test split.
 
-Identification of the ATE and policy values uses the publisher-reported randomized assignment with known $0<e_0=0.85<1$, consistency, and no interference across records. The normal ATE interval and paired row bootstrap further treat rows as exchangeable IID draws from the released-data distribution. User and campaign identifiers are unavailable, so repeated-user dependence, clustering, and cross-record interference cannot be checked.
+A causal interpretation of the ATE and policy values assumes exchangeability between treatment and potential outcomes in the released sample and a constant propensity $0<e_0=0.85<1$, matching its reported treatment ratio. It also requires consistency and no interference across records. Inference treats rows as IID draws from that distribution.
 
 \subsection{Capacity-constrained batch policies}
 
@@ -119,7 +117,7 @@ breaks score ties. A score $s$ induces the batch policy $\Pi_{s,q}$ that treats 
 \]
 Because membership depends on the other scores in the batch, this is an exact-size allocation rule rather than an independent threshold rule.
 
-Five capacities were fixed: 5\%, 10\%, 20\%, 50\%, and 100\%. Capacity represents equal-cost treatment slots. The source contains neither treatment cost nor conversion value, so the analysis does not estimate profit, return on investment, or a monetary budget frontier.
+Five capacities were fixed: 5\%, 10\%, 20\%, 50\%, and 100\%. Each selected user consumes one treatment slot. This is an equal-cost allocation problem; treatment costs and conversion values are absent from the source data.
 
 \subsection{Scores and fitted models}
 
@@ -133,7 +131,7 @@ s_{\mathrm{DR}}(x) &= \widehat\tau_{\mathrm{DR}}(x),
 \]
 where $C$ denotes conversion. The first score is a treated-response prediction, not a propensity score.
 
-LightGBM binary classifiers estimate the arm-specific conversion and visit response surfaces. The treatment probability is fixed at the design value $e_0=0.85$. No class weighting, outcome downsampling, probability calibration tournament, or hyperparameter sweep was used. Boosting rounds for each arm-specific model were selected by validation log-loss.
+LightGBM binary classifiers estimate the arm-specific conversion and visit response surfaces, using unweighted observations and one fixed hyperparameter specification. Boosting rounds for each arm-specific model were selected by validation log-loss. The treatment probability is fixed at $e_0=0.85$.
 
 The DR-learner uses three-fold cross-fitting on the combined training and validation data. For development row $i$ in fold $f$, its conversion pseudo-outcome is
 \[
@@ -142,11 +140,11 @@ The DR-learner uses three-fold cross-fitting on the combined training and valida
 +\frac{T_i}{e_0}\{C_i-\widehat m^C_{1,-f}(X_i)\}
 -\frac{1-T_i}{1-e_0}\{C_i-\widehat m^C_{0,-f}(X_i)\}.
 \]
-Both nuisance predictions exclude row $i$. A LightGBM regressor is then fitted to the out-of-fold pseudo-outcomes. Final arm-specific nuisance models use all development rows with their already selected round counts. The visit models evaluate the same conversion policies; they do not generate another set of rankings.
+Each nuisance model is fitted without the target fold, using round counts previously selected on the original validation set. Round selection is not nested within the folds. A LightGBM regressor is then fitted to the resulting pseudo-outcomes. Final arm-specific nuisance models use all development rows with the selected round counts. The visit models evaluate the conversion policies without generating additional rankings.
 
 \subsection{Held-out evaluation}
 
-Models, ranking rules, and capacities were selected with training and validation data. The evaluation routine then loaded test covariates and computed score and nuisance predictions. Only after those predictions existed did it load test outcome columns and align them by row identifier. Test outcomes did not enter model fitting, early stopping, score selection, or capacity selection.
+In the original analysis, model selection used training and validation data. The evaluation routine computed predictions from test covariates before loading test outcomes and aligning them by row identifier. Test labels were excluded from fitting, early stopping, and the choice of scores or capacities.
 
 For outcome $Y$, development-fitted nuisance models give the test-row AIPW score
 \[
@@ -179,19 +177,25 @@ G_s(j/n)=\frac{1}{n}\sum_{\ell=1}^{j}Z_{r_s(\ell)},
 \qquad
 Q_s(j/n)=G_s(j/n)-\frac{j}{n}G_s(1).
 \]
-The Qini coefficient is the trapezoidal area under the full-resolution centered curve. Figure~\ref{fig:qini} displays 101 points for readability. This diagnostic does not replace the capacity-specific AIPW policy values.
+The Qini coefficient is the trapezoidal area under the full-resolution centered curve. Figure~\ref{fig:qini} displays 101 points for readability.
 
 \subsection{Uncertainty}
 
 Uncertainty for policy values and contrasts comes from 1,000 paired nonparametric bootstrap replicates of test rows. Each replicate uses one resampled count vector for every policy and both outcomes. Exact top-$k$ membership is recomputed along each fitted ordering, and paired contrasts are formed before standard errors and percentile intervals are calculated.
 
-All policy intervals are pointwise 95\% percentile intervals over the five pre-specified capacities. They are conditional on the fitted models. They capture row-IID test-sample and cutoff variation but exclude model refitting, advertiser clustering, temporal drift, and simultaneous inference across capacities.
+The resulting pointwise 95\% percentile intervals measure test-sample and cutoff variation conditional on the fitted models. Models are not refitted within bootstrap replicates, and no simultaneous coverage adjustment is applied across capacities.
+
+\subsection{DR model-selection check}
+
+A follow-up analysis compared two criteria for selecting the DR regressor's boosting rounds: validation mean squared error against pseudo-outcomes and validation AIPW policy value at 10\% capacity. Both criteria used the same candidate counts, $\{5,10,25,50,100,200\}$, with all other model settings, nuisance-model round counts, folds, and data splits unchanged. Validation pseudo-outcomes used nuisance models fitted on training rows. The validation values served as selection scores, not estimates of generalization performance.
+
+Each criterion selected a round count before test predictions were generated. The selected DR models were then refitted on combined development pseudo-outcomes and evaluated using the same test AIPW scores as the main analysis. Paired row-bootstrap intervals compared their values and their differences from the original rules. This check was designed after the original test results were known and is reported as an exploratory analysis on that same test set.
 
 \section{Results}
 
 \subsection{Randomization diagnostics and average effects}
 
-All structural data checks passed. The largest absolute SMD was 0.0353, for categorical feature \texttt{f3}. The treatment classifier's validation AUC was 0.5087. These small descriptive imbalances are consistent with the reported randomized assignment, although neither diagnostic proves randomization validity.
+All structural data checks passed. The largest absolute SMD was 0.0353, for categorical feature \texttt{f3}, and the treatment classifier's validation AUC was 0.5087. The measured covariate imbalance was small.
 
 \begin{figure}[htbp]
 \centering
@@ -227,7 +231,7 @@ Figure~\ref{fig:policy-values} shows the primary and secondary policy value esti
 \resizebox{\textwidth}{!}{\input{tables/conversion_policy_values.tex}}
 \end{table}
 
-Paired contrasts sharpen the comparison because every policy is evaluated on the same resampled test rows. At 10\% capacity, treated-response exceeded expected random allocation by 77.3 incremental conversions per 100,000 (pointwise 95\% interval 65.1 to 90.0). It exceeded the T-learner by 9.0 (1.8 to 15.3) and the DR-learner by 29.7 (21.8 to 37.5). For each of the four constrained capacities, each of these pre-specified pointwise intervals excluded zero in the treated-response direction. This statement is pointwise and is not adjusted for testing across capacities.
+At 10\% capacity, the paired difference between treated-response and expected random allocation was 77.3 incremental conversions per 100,000 (pointwise 95\% interval 65.1 to 90.0). Treated-response exceeded the T-learner by 9.0 (1.8 to 15.3) and the DR-learner by 29.7 (21.8 to 37.5). Each corresponding pointwise interval at the four constrained capacities excluded zero in the treated-response direction.
 
 \begin{figure}[htbp]
 \centering
@@ -243,11 +247,11 @@ Paired contrasts sharpen the comparison because every policy is evaluated on the
 \resizebox{\textwidth}{!}{\input{tables/conversion_contrasts.tex}}
 \end{table}
 
-At 100\% capacity, all four values equal 97.6 incremental conversions per 100,000. The corresponding contrasts are exactly zero because every rule treats the entire test set. This equality follows from the policy definition; it does not imply that the rankings are equivalent.
+At 100\% capacity, every rule treats the entire test set. All four values therefore equal 97.6 incremental conversions per 100,000, and their contrasts are exactly zero.
 
 \subsection{Qini ranking diagnostic}
 
-The centered fixed-propensity IPW Qini curves give the same ordering of the three fitted scores (Figure~\ref{fig:qini}). The treated-response coefficient was $5.127\times10^{-4}$ per test row, compared with $3.651\times10^{-4}$ for the T-learner and $2.258\times10^{-4}$ for the DR-learner. The Qini calculation uses transformed outcomes rather than AIPW scores, so numerical agreement with policy values is neither expected nor required.
+The centered fixed-propensity IPW Qini curves give the same ordering of the three fitted scores (Figure~\ref{fig:qini}). The treated-response coefficient was $5.127\times10^{-4}$ per test row, compared with $3.651\times10^{-4}$ for the T-learner and $2.258\times10^{-4}$ for the DR-learner.
 
 \begin{figure}[htbp]
 \centering
@@ -267,9 +271,9 @@ The centered fixed-propensity IPW Qini curves give the same ordering of the thre
 
 All three fitted conversion policies had higher estimated visit value than random allocation at each constrained capacity. Comparisons between treated-response and the T-learner were less uniform than for conversion. At 5\%, the T-learner's point estimate was 18.1 visits per 100,000 above treated-response, with a pointwise interval from $-0.02$ to 37.1. At 10\%, treated-response was 22.0 above the T-learner, with an interval from $-1.6$ to 46.3. Both intervals included zero. Treated-response was higher at 20\% and 50\%, with pointwise intervals that excluded zero. It exceeded the DR-learner across all constrained capacities. These are secondary comparisons of policies trained to rank conversion, not separately optimized visit policies.
 
-\subsection{Estimator and sample boundaries}
+\subsection{Average-effect estimates across samples}
 
-Table~\ref{tab:estimator-scope} prevents three valid but different estimates from being conflated. The complete-source difference-in-means ATE is 115.2 incremental conversions per 100,000. The raw difference in test assignment-group means is 111.0. The held-out AIPW value of treating every test row is 97.6, with a pointwise interval that contains the raw test difference. The values differ because they use different samples and, for the last row, regression adjustment. The full-capacity AIPW estimate is not intended to reproduce the complete-source difference in means.
+The complete-source difference-in-means estimate is 115.2 incremental conversions per 100,000, compared with 111.0 on the test split (Table~\ref{tab:estimator-scope}). Applying AIPW adjustment to the test sample gives 97.6, with a pointwise interval containing the unadjusted test estimate. The differences reflect both the evaluation sample and regression adjustment.
 
 \begin{table}[htbp]
 \centering
@@ -278,33 +282,40 @@ Table~\ref{tab:estimator-scope} prevents three valid but different estimates fro
 \resizebox{\textwidth}{!}{\input{tables/estimator_scope.tex}}
 \end{table}
 
+\subsection{DR model-selection sensitivity}
+
+Validation mean squared error selected 10 boosting rounds, matching the original DR learner. Validation policy value at 10\% capacity selected 100 rounds. After refitting, their test estimates were 57.4 and 63.7 incremental conversions per 100,000, respectively (Table~\ref{tab:dr-selection}). The paired difference was 6.37 per 100,000, with a pointwise 95\% interval of 0.06 to 12.52. The policy-value-selected DR rule remained below treated-response by 23.3 per 100,000 (16.2 to 31.0).
+
+\begin{table}[htbp]
+\centering
+\caption{Exploratory comparison at 10\% capacity, in incremental conversions per 100,000 eligible test users. Both DR criteria select from the same six-round grid. Intervals are pointwise paired-bootstrap intervals conditional on the fitted models.}
+\label{tab:dr-selection}
+\input{tables/dr_selection.tex}
+\end{table}
+
 \FloatBarrier
 
 \section{Discussion}
 
-The main empirical finding is narrow: among the four rules, treated-response ranking produced the highest held-out estimated conversion policy value whenever capacity was constrained. The paired contrast intervals exclude zero at the four pre-specified constrained capacities. Among these four rules, this evidence favors treated-response for the present benchmark and model specification; it does not establish that response ranking is generally optimal.
+Treated-response ranking performed best among the four allocation rules at every constrained capacity. This agrees with the earlier Criteo comparison in \citet{fernandezloria2022causal}, now using boosted-tree learners and paired AIPW comparisons. At 10\% capacity, the advantage over the T-learner was smaller than the advantage over the DR-learner, but both paired intervals excluded zero.
 
-The result is compatible with the causal bias-variance tradeoff analyzed by \citet{fernandezloria2022causal}. A treated-response score can be biased for an individual treatment effect but still order decisions well when estimating a difference between two rare-outcome response surfaces adds enough variance. The present analysis does not identify why the response score won. It did not measure CATE ground truth, decompose ranking error, or vary model classes and training sizes. Rare conversion, arm imbalance, response-effect association, and learner specification are possible explanations, not tested mechanisms.
+A bias-variance tradeoff offers one explanation \citep{fernandezloria2022causal}: subtracting two estimated rare-outcome response surfaces can add enough noise to outweigh the benefit of adjusting for baseline conversion. The experiment does not distinguish this explanation from response-effect association or the chosen learner specification. That distinction would require changes in training size or model class, and individual treatment effects are unobserved in these data.
 
-The DR-learner's lower ranking value does not contradict doubly robust theory. Theoretical robustness concerns nuisance estimation and target estimation under stated conditions \citep{chernozhukov2018dml,kennedy2023dr}; it does not guarantee that every fitted DR regression will yield the best finite-sample top-$k$ ordering. Here the second-stage regressor selected ten boosting rounds by a fixed validation rule, and that procedure was not revisited after test outcomes were observed.
+The follow-up comparison shows that the DR ranking is sensitive to how boosting rounds are selected. Choosing by validation allocation value improved the test estimate by 6.4 conversions per 100,000 relative to choosing by regression error, but did not reverse its ordering relative to treated-response. This isolates one modelling choice within a fixed candidate grid. Doubly robust estimation addresses nuisance-function errors under specified conditions \citep{chernozhukov2018dml,kennedy2023dr}; it does not choose the ranking or tuning criterion for the analyst.
 
-Qini and policy value answered related but distinct questions. The centered IPW Qini coefficient summarized the full ordering, whereas the AIPW analysis evaluated exact allocations at five capacities. Their ordering agreed in this experiment. That agreement should not be assumed in another dataset because the metrics weight ranks differently and use different scores for outcome adjustment.
-
-The capacity formulation also limits the business interpretation. Each selected user consumes one abstract slot. Without treatment cost, conversion value, or heterogeneous resource use, no monetary optimization is identified. An analyst could apply external values and costs to these estimates as a scenario calculation, but such a calculation would not become a measured return from the Criteo data.
+Qini and policy value agreed on the ordering of the fitted scores. The agreement is useful because the two measures summarize different aspects of performance: Qini averages over ranks using transformed outcomes, whereas AIPW estimates the value of a specified allocation. For a campaign with a fixed number of treatment slots, the latter directly addresses the allocation decision.
 
 \section{Limitations}
 
-The evidence comes from one anonymized advertising benchmark. Feature semantics, advertiser identifiers, time order, and deployment context are unavailable. The hash split treats rows as IID. It cannot account for advertiser clusters, repeated users, campaign dependence, or temporal shifts. The released-data population may also differ from live traffic because the publisher anonymized and sampled the original experiments.
+The study uses one anonymized benchmark and one LightGBM model family. The round-selection check does not cover broader hyperparameter searches, variation across training samples, or other model classes.
 
-Inference is conditional on the fitted models. The paired row bootstrap recomputes cutoffs and policy contrasts, but it does not refit nuisance or ranking models. The reported intervals are pointwise, with no family-wise adjustment across capacities or policies. Model-selection uncertainty, simultaneous bands, and uncertainty under clustered sampling remain outside scope.
+Criteo's label-dependent sampling prevents recovery of original traffic effects without additional sampling information. Equal treatment ratios across advertisers and small observed imbalances do not by themselves establish that this sampling preserved causal exchangeability. The estimates have a causal interpretation under the released-sample assumptions stated in Section~4.1. Missing user, advertiser, and time identifiers also prevent clustered or temporal validation. The row bootstrap accounts for neither these dependencies nor uncertainty from model selection and refitting.
 
-The study compares a deliberately small policy set with one fixed LightGBM specification. It does not establish an oracle ranking or survey every uplift method. Treatment is randomized assignment and exposure is post-assignment, so excluding exposure gives an intention-to-treat analysis. The results do not estimate effects among exposed users. Finally, exact top-$k$ batch allocation presumes that all candidate scores are available together. Online arrival, delayed outcomes, treatment fatigue, and changing inventory would require another policy design and prospective validation.
+The allocation rule assumes that the whole batch can be scored before treatment. Online arrivals and changing inventory would require a different design. Because the data contain no treatment costs or conversion values, these offline estimates measure incremental outcomes under equal-cost capacity constraints, not realized profit or return on investment.
 
 \section{Conclusion}
 
-On the corrected CRITEO-UPLIFTv2 release, treated-response ranking had higher held-out estimated conversion policy value than random, T-learner, and DR-learner rankings at capacities of 5\%, 10\%, 20\%, and 50\%. Each pre-specified pointwise paired interval favored treated-response at these capacities. At full capacity, all policies were identical by construction, and the separately defined Qini diagnostic gave the same ordering of fitted scores.
-
-Policy scores therefore need direct evaluation under the decision rule and capacity of interest; predictive or CATE-oriented metrics alone do not establish policy value. In this benchmark, estimating treatment effects explicitly did not guarantee the best finite-sample allocation among the tested methods. Claims beyond the released distribution require richer cost data, deployment structure, and prospective evaluation.
+Treated-response ranking had higher held-out estimated conversion value than the original random, T-learner, and DR-learner rules at capacities of 5\%, 10\%, 20\%, and 50\% on the corrected Criteo release. Selecting DR boosting rounds by validation policy value narrowed its deficit at 10\% capacity but did not eliminate it. These results extend the earlier response-versus-effect comparison and illustrate how the model-selection criterion can affect an allocation ranking.
 
 \section*{Code, data, and tools}
 
@@ -312,7 +323,7 @@ Code, configuration, and aggregate results are available in the
 \href{https://github.com/felixxaxs12/budget-constrained-uplift-modelling-and-causal-policy-optimization}{public project repository}.
 The raw Criteo dataset is not redistributed. The repository downloads the corrected artifact from the publisher and verifies its byte size, gzip integrity, ordered schema, and row count. The dataset is licensed separately under CC BY-NC-SA 4.0 \citep{criteoDataset}. Project code is licensed under MIT, and the manuscript is licensed under CC BY 4.0.
 
-This study is a secondary analysis of a public, anonymized benchmark. It collected no new participant data and assigned no new intervention. The analysis retains the publisher's anonymous feature names and reports only aggregate results. Treatment is analyzed as randomized assignment; the post-assignment exposure field is excluded from modelling.
+This secondary analysis collected no new participant data and assigned no new intervention. It retains the publisher's anonymous feature names and reports aggregate results.
 
 OpenAI Codex assisted with literature retrieval, implementation, language editing, and manuscript review. No generated data were used, and Yi Zhao is responsible for the analysis.
 

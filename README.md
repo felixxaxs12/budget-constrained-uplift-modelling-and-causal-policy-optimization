@@ -65,6 +65,8 @@ python scripts/check_dr_selection.py --config configs/analysis.yaml
 
 This check compares two ways to choose DR boosting rounds: validation pseudo-outcome mean squared error and validation policy value at 10% capacity. Both use the same grid of 5, 10, 25, 50, 100, and 200 rounds. The selected models are refitted on development data and compared on the same held-out test set using paired bootstrap intervals. This is an exploratory follow-up: the test set had already been used for the main analysis. The script saves its validation scores and test estimates separately from the main results.
 
+The two criteria selected 10 and 100 rounds. Test value increased from 57.4 to 63.7 incremental conversions per 100,000, a paired difference of 6.37 (pointwise 95% interval: 0.06 to 12.52). The policy-value-selected DR rule remained below treated-response by 23.3 (16.2 to 31.0). See the [validation scores](results/tables/dr_selection_validation.csv) and [test comparison](results/tables/dr_selection_test.csv).
+
 ## Dashboard
 
 ```bash

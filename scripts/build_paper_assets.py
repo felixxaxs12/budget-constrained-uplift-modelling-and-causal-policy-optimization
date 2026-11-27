@@ -252,6 +252,32 @@ def build_model_table() -> Path:
     return write("model_selection.tex", "\n".join(lines))
 
 
+def build_dr_selection_table() -> Path:
+    rows = {row["name"]: row for row in read_csv("dr_selection_test.csv")}
+    metadata = json.loads((RESULTS / "dr_selection_metadata.json").read_text())
+    lines = [
+        r"\begin{tabular}{@{}lrl@{}}",
+        r"\toprule",
+        r"Ranking rule & DR rounds & Policy value [95\% interval] \\",
+        r"\midrule",
+    ]
+    for name, label in (
+        ("response", "Treated-response"),
+        ("t_learner", "T-learner"),
+        ("dr_mse", "DR: validation MSE"),
+        ("dr_policy_value", "DR: validation policy value"),
+    ):
+        row = rows[name]
+        rounds = metadata["selected_rounds"].get(name, "--")
+        cell = ci_cell(float(row["estimate"]), float(row["ci_lower"]), float(row["ci_upper"]), 100_000)
+        lines.append(f"{label} & {rounds} & {cell}" + r" \\")
+    row = rows["dr_policy_value_minus_dr_mse"]
+    cell = ci_cell(float(row["estimate"]), float(row["ci_lower"]), float(row["ci_upper"]), 100_000)
+    lines.extend((r"\midrule", r"DR: policy value $-$ MSE & -- & " + cell + r" \\",
+                  r"\bottomrule", r"\end{tabular}"))
+    return write("dr_selection.tex", "\n".join(lines))
+
+
 def main() -> None:
     TABLES.mkdir(parents=True, exist_ok=True)
     for builder in (
@@ -263,6 +289,7 @@ def main() -> None:
         build_contrast_table("visit", "visit_contrasts.tex"),
         build_qini_table(),
         build_model_table(),
+        build_dr_selection_table(),
     ):
         print(builder.relative_to(ROOT))
 
